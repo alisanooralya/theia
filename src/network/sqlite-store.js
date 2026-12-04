@@ -8,10 +8,13 @@ const AUTH_DB_PATH = resolve(
   SETTINGS.dbPath?.replace('.db', '_auth.db') ?? './data/theia_auth.db'
 );
 
-export async function useSQLiteAuthState(sessionId = 'default') {
-  await mkdir(dirname(AUTH_DB_PATH), { recursive: true });
+const dbCache = new Map();
 
-  const db = new Database(AUTH_DB_PATH);
+function getDb(path) {
+  let db = dbCache.get(path);
+  if (db) return db;
+
+  db = new Database(path);
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.pragma('synchronous = NORMAL');
@@ -26,6 +29,14 @@ export async function useSQLiteAuthState(sessionId = 'default') {
       PRIMARY KEY (session_id, type, id)
     );
   `);
+
+  dbCache.set(path, db);
+  return db;
+}
+
+export async function useSQLiteAuthState(sessionId = 'default') {
+  await mkdir(dirname(AUTH_DB_PATH), { recursive: true });
+  const db = getDb(AUTH_DB_PATH);
 
   const getCred = db.prepare(
     'SELECT value FROM auth_creds WHERE session_id = ? AND key = ?'
@@ -106,6 +117,8 @@ export async function useSQLiteAuthState(sessionId = 'default') {
   const clearSession = db.transaction(() => {
     db.prepare('DELETE FROM auth_creds WHERE session_id = ?').run(sessionId);
     db.prepare('DELETE FROM auth_keys WHERE session_id = ?').run(sessionId);
+    for (const key of Object.keys(creds)) delete creds[key];
+    Object.assign(creds, initAuthCreds());
     logger.warn({ sessionId }, 'Auth: session cleared');
   });
 

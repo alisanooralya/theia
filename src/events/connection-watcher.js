@@ -1,12 +1,16 @@
 import { DisconnectReason } from 'baileys';
-import fsp from 'fs/promises';
+import { mkdir } from 'fs/promises';
 import { logger } from '#helpers/logger.js';
+import { clearAuthSession } from '#network/authenticator.js';
 import { resolveOwnerLids } from '#helpers/owner.js';
 import SETTINGS from '#environment/settings.js';
 import {
   RECONNECT_MAX_RETRIES,
   RECONNECT_INTERVAL,
 } from '#environment/limits.js';
+
+const RESTART_DELAY = 1_500;
+const SESSION_RESET_DELAY = 2_000;
 
 let retries = 0;
 let reconnectTimer = null;
@@ -22,6 +26,43 @@ function getStatusCode(err) {
   return 0;
 }
 
+function scheduleRestart(restart, sock, delay) {
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    if (sock) {
+      try {
+        sock.ev?.removeAllListeners();
+        sock.ws?.close();
+        sock.end?.(new Error('Restarting socket'));
+      } catch {
+        // ignore
+      }
+    }
+    Promise.resolve()
+      .then(restart)
+      .catch((err) => {
+        logger.fatal({ err }, 'Restart failed');
+        process.exit(1);
+      });
+  }, delay);
+}
+
+async function invalidateSession(sock, reason) {
+  logger.warn({ reason }, 'Session invalidated');
+  try {
+    await clearAuthSession(sock);
+  } catch (err) {
+    logger.error({ err }, 'Failed to clear session');
+  }
+
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  reconnectTimer = setTimeout(() => {
+    logger.warn('Restarting with a fresh session');
+    process.exit(1);
+  }, SESSION_RESET_DELAY);
+}
+
 export async function onConnectionUpdate(update, restart, sock) {
   const { connection, lastDisconnect, receivedPendingNotifications, qr } =
     update;
@@ -34,7 +75,6 @@ export async function onConnectionUpdate(update, restart, sock) {
   }
 
   if (!SETTINGS.pairingNumber && qr) logger.info('QR Code ready');
-
   if (connection) logger.info('Connection: %s', connection);
 
   if (connection === 'open') {
@@ -46,7 +86,7 @@ export async function onConnectionUpdate(update, restart, sock) {
     }
     logger.info('WhatsApp Connected');
     try {
-      await fsp.mkdir('./temp', { recursive: true });
+      await mkdir('./temp', { recursive: true });
     } catch {
       // ignore
     }
@@ -54,85 +94,61 @@ export async function onConnectionUpdate(update, restart, sock) {
     return;
   }
 
-  if (connection === 'close') {
-    const statusCode = getStatusCode(lastDisconnect?.error);
+  if (connection !== 'close') return;
 
-    logger.warn(
-      { statusCode, reason: resolveReason(statusCode) },
-      'Connection closed'
-    );
+  const statusCode = getStatusCode(lastDisconnect?.error);
+  logger.warn(
+    { statusCode, reason: resolveReason(statusCode) },
+    'Connection closed'
+  );
 
-    switch (statusCode) {
-      case DisconnectReason.connectionClosed:
-      case DisconnectReason.connectionLost:
-      case DisconnectReason.timedOut:
-      case DisconnectReason.connectionReplaced:
-      case DisconnectReason.unavailableService:
-        logger.warn('Connection lost, reconnecting...');
-        return reconnect(restart);
+  const registered = !!sock?.authState?.creds?.registered;
 
-      case DisconnectReason.restartRequired:
-        logger.info('Restart required');
-        return restart();
+  if (
+    !everConnected &&
+    !registered &&
+    (statusCode === 0 ||
+      statusCode === DisconnectReason.connectionClosed ||
+      statusCode === DisconnectReason.connectionLost ||
+      statusCode === DisconnectReason.timedOut ||
+      statusCode === DisconnectReason.unavailableService)
+  ) {
+    logger.info('Waiting for pairing before reconnecting');
+    return;
+  }
 
-      case DisconnectReason.loggedOut:
-      case 401:
-        if (!everConnected) {
-          logger.warn(
-            'Session rejected before first connect — resetting session and retrying'
-          );
-          try {
-            await fsp.rm(SETTINGS.sessionPath, {
-              recursive: true,
-              force: true,
-            });
-          } catch {
-            // ignore
-          }
-          if (reconnectTimer) clearTimeout(reconnectTimer);
-          reconnectTimer = setTimeout(restart, 2000);
-          return;
-        }
-        logger.error('Session logged out');
-        try {
-          await fsp.rm(SETTINGS.sessionPath, { recursive: true, force: true });
-        } catch {
-          // ignore
-        }
-        return process.exit(1);
+  switch (statusCode) {
+    case DisconnectReason.loggedOut:
+    case 401:
+      return invalidateSession(sock, 'logged out');
 
-      case DisconnectReason.badSession:
-      case DisconnectReason.forbidden:
-      case 403:
-        logger.error('WhatsApp banned / forbidden');
-        try {
-          await fsp.rm(SETTINGS.sessionPath, { recursive: true, force: true });
-        } catch {
-          // ignore
-        }
-        return process.exit(1);
+    case DisconnectReason.badSession:
+    case DisconnectReason.forbidden:
+    case 403:
+      return invalidateSession(sock, 'banned or forbidden');
 
-      case DisconnectReason.multideviceMismatch:
-        logger.error('Multi-device mismatch — resetting session');
-        try {
-          await fsp.rm(SETTINGS.sessionPath, { recursive: true, force: true });
-        } catch {
-          // ignore
-        }
-        return process.exit(1);
+    case DisconnectReason.multideviceMismatch:
+      return invalidateSession(sock, 'multi-device mismatch');
 
-      default:
-        logger.warn('Unknown disconnect: %d', statusCode);
-        return reconnect(restart);
-    }
+    case DisconnectReason.connectionReplaced:
+      return invalidateSession(sock, 'connection replaced');
+
+    case DisconnectReason.restartRequired:
+      logger.info('Restart required, reconnecting');
+      return scheduleRestart(restart, sock, RESTART_DELAY);
+
+    default:
+      return reconnect(restart, sock, statusCode);
   }
 }
 
-async function reconnect(restart) {
+async function reconnect(restart, sock, statusCode) {
   if (retries >= RECONNECT_MAX_RETRIES) {
-    logger.fatal('Max reconnect reached');
+    logger.fatal({ statusCode }, 'Max reconnect reached');
     process.exit(1);
+    return;
   }
+
   retries++;
   const delay = RECONNECT_INTERVAL * retries;
   logger.info(
@@ -141,8 +157,7 @@ async function reconnect(restart) {
     retries,
     RECONNECT_MAX_RETRIES
   );
-  if (reconnectTimer) clearTimeout(reconnectTimer);
-  reconnectTimer = setTimeout(() => restart(), delay);
+  scheduleRestart(restart, sock, delay);
 }
 
 export function cleanupConnectionWatcher() {

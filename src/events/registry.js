@@ -5,10 +5,22 @@ import { addOwnerJid } from '#helpers/owner.js';
 import { logger } from '#helpers/logger.js';
 import SETTINGS from '#environment/settings.js';
 
+function guard(label, fn) {
+  return (...args) => {
+    Promise.resolve(fn(...args)).catch((err) => {
+      logger.fatal({ err }, `${label} handler failed`);
+      process.exit(1);
+    });
+  };
+}
+
 export function registerEvents(sock, createClient) {
-  sock.ev.on('connection.update', (update) => {
-    onConnectionUpdate(update, createClient, sock);
-  });
+  sock.ev.on(
+    'connection.update',
+    guard('Connection update', (update) =>
+      onConnectionUpdate(update, createClient, sock)
+    )
+  );
 
   sock.ev.on('creds.update', sock._saveCreds);
 
@@ -31,9 +43,10 @@ export function registerEvents(sock, createClient) {
     }
   });
 
-  sock.ev.on('messages.upsert', (payload) => {
-    onMessagesUpsert(payload, sock);
-  });
+  sock.ev.on(
+    'messages.upsert',
+    guard('Messages upsert', (payload) => onMessagesUpsert(payload, sock))
+  );
 
   sock.ev.on('messages.update', () => {});
 
@@ -41,10 +54,13 @@ export function registerEvents(sock, createClient) {
 
   sock.ev.on('messages.reaction', () => {});
 
-  sock.ev.on('group-participants.update', (payload) => {
-    if (!payload) return;
-    onGroupParticipantsUpdate(payload, sock);
-  });
+  sock.ev.on(
+    'group-participants.update',
+    guard('Group participants', (payload) => {
+      if (!payload) return;
+      return onGroupParticipantsUpdate(payload, sock);
+    })
+  );
 
   sock.ev.on('groups.update', () => {});
 

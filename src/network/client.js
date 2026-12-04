@@ -52,7 +52,9 @@ async function requestPairingCode(sock) {
 }
 
 export async function createClient() {
-  const { state, saveCreds } = await useAuthState(SETTINGS.sessionPath);
+  const { state, saveCreds, clearSession } = await useAuthState(
+    SETTINGS.sessionPath
+  );
   const { version } = await fetchLatestBaileysVersion();
 
   const sock = makeWASocket({
@@ -78,6 +80,7 @@ export async function createClient() {
   });
 
   sock._saveCreds = saveCreds;
+  sock._clearSession = clearSession;
 
   const originalSend = sock.sendMessage.bind(sock);
   const sendQueue = createSendQueue(originalSend, { rateLimitMs: 3_000 });
