@@ -13,7 +13,7 @@ export default {
   sessionId: 'default',
 
   // 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal'
-  logLevel: 'warn',
+  logLevel: 'fatal',
 
   timezone: 'Asia/Jakarta',
   respondToSelf: false,
