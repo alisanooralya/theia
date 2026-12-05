@@ -7,6 +7,7 @@ import SETTINGS from '#environment/settings.js';
 import {
   RECONNECT_MAX_RETRIES,
   RECONNECT_INTERVAL,
+  RECONNECT_MAX_INTERVAL,
 } from '#environment/limits.js';
 
 const RESTART_DELAY = 1_500;
@@ -26,6 +27,26 @@ function getStatusCode(err) {
   return 0;
 }
 
+/**
+ * Ambil detail dari error disconnect tanpa membanjirin log.
+ * Node stream error dari server menyimpan `code` aslinya di `data.attrs`
+ * — itu satu-satunya cara membedakan masalah jaringan vs masalah sesi.
+ */
+function describeError(err) {
+  if (!err) return undefined;
+  const detail = {};
+  if (err.message) detail.message = err.message;
+
+  const data = err.data;
+  if (data?.tag || data?.attrs) {
+    detail.node = { tag: data.tag, attrs: data.attrs };
+  } else if (data && typeof data === 'object') {
+    detail.server = data;
+  }
+
+  return Object.keys(detail).length ? detail : undefined;
+}
+
 function scheduleRestart(restart, sock, delay) {
   if (reconnectTimer) clearTimeout(reconnectTimer);
   reconnectTimer = setTimeout(() => {
@@ -42,8 +63,11 @@ function scheduleRestart(restart, sock, delay) {
     Promise.resolve()
       .then(restart)
       .catch((err) => {
-        logger.fatal({ err }, 'Restart failed');
-        process.exit(1);
+        logger.error(
+          { err, delay: RECONNECT_MAX_INTERVAL },
+          'Restart failed, retrying'
+        );
+        scheduleRestart(restart, null, RECONNECT_MAX_INTERVAL);
       });
   }, delay);
 }
@@ -63,7 +87,7 @@ async function invalidateSession(sock, reason) {
   }, SESSION_RESET_DELAY);
 }
 
-export async function onConnectionUpdate(update, restart, sock) {
+async function handleConnectionUpdate(update, restart, sock) {
   const { connection, lastDisconnect, receivedPendingNotifications, qr } =
     update;
 
@@ -98,9 +122,21 @@ export async function onConnectionUpdate(update, restart, sock) {
 
   const statusCode = getStatusCode(lastDisconnect?.error);
   logger.warn(
-    { statusCode, reason: resolveReason(statusCode) },
+    {
+      statusCode,
+      reason: resolveReason(statusCode),
+      ...describeError(lastDisconnect?.error),
+    },
     'Connection closed'
   );
+
+  // 500 (badSession) adalah DEFAULT Baileys untuk stream error tanpa
+  // atribut `code` dari server — artinya BUKAN ban / forbidden.
+  if (statusCode === DisconnectReason.badSession) {
+    logger.warn(
+      'Code 500 is a Baileys fallback for a stream error without a server code, keeping the session'
+    );
+  }
 
   const registered = !!sock?.authState?.creds?.registered;
 
@@ -122,41 +158,61 @@ export async function onConnectionUpdate(update, restart, sock) {
     case 401:
       return invalidateSession(sock, 'logged out');
 
-    case DisconnectReason.badSession:
     case DisconnectReason.forbidden:
-    case 403:
-      return invalidateSession(sock, 'banned or forbidden');
+      return invalidateSession(sock, 'forbidden (403)');
 
     case DisconnectReason.multideviceMismatch:
       return invalidateSession(sock, 'multi-device mismatch');
 
     case DisconnectReason.connectionReplaced:
-      return invalidateSession(sock, 'connection replaced');
+      logger.warn(
+        'Connection replaced by another session — reconnecting, session kept'
+      );
+      return reconnect(restart, sock, statusCode);
 
     case DisconnectReason.restartRequired:
       logger.info('Restart required, reconnecting');
       return scheduleRestart(restart, sock, RESTART_DELAY);
 
     default:
+      // 500/badSession, 408, 428, 503, dst. — gangguan sesaat.
       return reconnect(restart, sock, statusCode);
   }
 }
 
+export async function onConnectionUpdate(update, restart, sock) {
+  try {
+    await handleConnectionUpdate(update, restart, sock);
+  } catch (err) {
+    logger.error({ err }, 'Connection update handler failed, reconnecting');
+    await reconnect(restart, sock, 0);
+  }
+}
+
 async function reconnect(restart, sock, statusCode) {
-  if (retries >= RECONNECT_MAX_RETRIES) {
-    logger.fatal({ statusCode }, 'Max reconnect reached');
-    process.exit(1);
-    return;
+  retries++;
+  const delay = Math.min(
+    RECONNECT_MAX_INTERVAL,
+    RECONNECT_INTERVAL * 2 ** (retries - 1)
+  );
+
+  if (retries <= RECONNECT_MAX_RETRIES) {
+    logger.warn(
+      {
+        statusCode,
+        attempt: retries,
+        maxAttempts: RECONNECT_MAX_RETRIES,
+        delay,
+      },
+      'Reconnecting'
+    );
+  } else {
+    logger.error(
+      { statusCode, attempt: retries, delay },
+      'Reconnect attempts exceeded, still retrying with backoff'
+    );
   }
 
-  retries++;
-  const delay = RECONNECT_INTERVAL * retries;
-  logger.info(
-    'Reconnecting in %dms (%d/%d)',
-    delay,
-    retries,
-    RECONNECT_MAX_RETRIES
-  );
   scheduleRestart(restart, sock, delay);
 }
 

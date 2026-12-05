@@ -8,8 +8,7 @@ import SETTINGS from '#environment/settings.js';
 function guard(label, fn) {
   return (...args) => {
     Promise.resolve(fn(...args)).catch((err) => {
-      logger.fatal({ err }, `${label} handler failed`);
-      process.exit(1);
+      logger.error({ err }, `${label} handler failed`);
     });
   };
 }

@@ -67,7 +67,7 @@ export async function createClient() {
         logger.child({ name: 'signal', level: 'silent' })
       ),
     },
-    logger: logger.child({ name: 'baileys', level: 'silent' }),
+    logger: logger.child({ name: 'baileys', level: 'warn' }),
     browser: Browsers.ubuntu('Chrome'),
     markOnlineOnConnect: true,
     syncFullHistory: false,

@@ -1,6 +1,7 @@
 export const COOLDOWN_DEFAULT = 3_000;
-export const RECONNECT_MAX_RETRIES = 5;
+export const RECONNECT_MAX_RETRIES = 8;
 export const RECONNECT_INTERVAL = 4_000;
+export const RECONNECT_MAX_INTERVAL = 60_000;
 export const GROUP_CACHE_TTL = 300_000;
 export const RATE_LIMIT_MAX = 15;
 export const RATE_LIMIT_WINDOW = 60;
