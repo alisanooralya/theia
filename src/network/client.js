@@ -1,8 +1,10 @@
 import makeWASocket, {
   fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   makeCacheableSignalKeyStore,
   Browsers,
 } from 'baileys';
+import axios from 'axios';
 import NodeCache from 'node-cache';
 import { useAuthState } from './authenticator.js';
 import { registerEvents } from '#events/registry.js';
@@ -51,11 +53,61 @@ async function requestPairingCode(sock) {
   logger.info('Pairing code: %s', code);
 }
 
+/** Baca client_revision langsung dari sw.js milik WhatsApp. */
+async function fetchLiveWaVersion() {
+  const { data } = await axios.get('https://web.whatsapp.com/sw.js', {
+    responseType: 'text',
+  });
+  const match = /\\?"client_revision\\?":\s*(\d+)/.exec(String(data));
+  if (!match) throw new Error('client_revision not found in sw.js');
+  return [2, 3000, Number(match[1])];
+}
+
+/**
+ * Versi WA Web harus yang diterima server WhatsApp saat ini.
+ *
+ * fetchLatestBaileysVersion() hanya mengambil konstanta dari repo Baileys
+ * (URL-nya bahkan sudah 404, jadi selalu diam-diam jatuh ke bundel basi) —
+ * WhatsApp menolaknya dengan <failure reason="405">.
+ * Urutan: fetchLatestWaWebVersion() dari Baileys, lalu baca sw.js sendiri,
+ * baru terakhir pakai konstanta bundel.
+ */
+async function resolveWaVersion() {
+  try {
+    const { version, isLatest, error } = await fetchLatestWaWebVersion();
+    if (isLatest) {
+      logger.info({ version }, 'WA Web version resolved from WhatsApp');
+      return version;
+    }
+    logger.warn(
+      { err: error?.message ?? error },
+      'Baileys live version lookup failed'
+    );
+  } catch (err) {
+    logger.warn({ err }, 'Baileys live version lookup failed');
+  }
+
+  try {
+    const version = await fetchLiveWaVersion();
+    logger.info({ version }, 'WA Web version resolved from sw.js');
+    return version;
+  } catch (err) {
+    logger.warn({ err }, 'Direct sw.js version lookup failed');
+  }
+
+  const { version, error } = await fetchLatestBaileysVersion();
+  logger.warn(
+    { version, err: error?.message ?? error },
+    'Using bundled WA version — WhatsApp may reject it with 405'
+  );
+  return version;
+}
+
 export async function createClient() {
   const { state, saveCreds, clearSession } = await useAuthState(
     SETTINGS.sessionPath
   );
-  const { version } = await fetchLatestBaileysVersion();
+  const version = await resolveWaVersion();
 
   const sock = makeWASocket({
     version,
