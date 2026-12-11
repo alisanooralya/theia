@@ -9,6 +9,7 @@ export default {
   category: 'notes',
   description: 'Ambil catatan berdasarkan nama (atau kirim #nama)',
   cooldown: 3_000,
+  bypassMute: true,
 
   async execute(ctx) {
     const flags = parseNoteArgs(ctx.rawArgs);

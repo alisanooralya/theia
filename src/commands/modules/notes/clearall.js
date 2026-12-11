@@ -9,6 +9,7 @@ export default {
   category: 'notes',
   description: 'Hapus seluruh catatan dalam scope yang dipilih',
   cooldown: 10_000,
+  bypassMute: true,
 
   async execute(ctx) {
     const flags = parseNoteArgs(ctx.rawArgs);

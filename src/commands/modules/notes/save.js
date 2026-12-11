@@ -9,6 +9,7 @@ export default {
   category: 'notes',
   description: 'Simpan catatan teks, media, atau pesan yang di-reply',
   cooldown: 5_000,
+  bypassMute: true,
 
   async execute(ctx) {
     const flags = parseNoteArgs(ctx.rawArgs);

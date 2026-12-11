@@ -9,6 +9,7 @@ export default {
   category: 'notes',
   description: 'Lihat daftar catatan',
   cooldown: 3_000,
+  bypassMute: true,
 
   async execute(ctx) {
     const flags = parseNoteArgs(ctx.rawArgs);
