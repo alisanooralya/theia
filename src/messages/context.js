@@ -28,6 +28,7 @@ export function buildContext(s, sock) {
     text: s.text,
     args: s.args,
     rawArgs: s.rawArgs,
+    noteHashtag: s.noteHashtag ?? null,
     quoted: s.quoted,
     mentions: s.mentions,
     pushName: s.pushName,

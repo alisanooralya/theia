@@ -9,6 +9,7 @@ const CAT_ICONS = {
   owner: '👑',
   rpg: '🎮',
   utility: '🔧',
+  notes: '📝',
 };
 
 export default {
@@ -23,7 +24,9 @@ export default {
     const categories = commandRegistry.getCategories();
     const visible = isAll
       ? categories
-      : ['economy', 'rpg', 'utility'].filter((cat) => categories.includes(cat));
+      : ['economy', 'rpg', 'utility', 'notes'].filter((cat) =>
+          categories.includes(cat)
+        );
     const prefix = SETTINGS.prefix;
     const botName = SETTINGS.botName;
 

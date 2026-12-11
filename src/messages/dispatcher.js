@@ -5,16 +5,40 @@ import { applyCooldown, clearCooldown } from '#guards/throttles/cooldown.js';
 import { groupModel } from '#storage/models/index.js';
 import { logger } from '#helpers/logger.js';
 import { CommandError } from '#helpers/command-error.js';
+import { parseNoteHashtag } from '#features/notes/notes-utils.js';
 import SETTINGS from '#environment/settings.js';
 
 const prefixPattern = () => new RegExp(`^[${escapeRegex(SETTINGS.prefix)}]`);
 
-export async function dispatch(parsed, sock) {
-  const { text, fromMe } = parsed;
+/**
+ * Pesan yang isinya hanya `#nama` diperlakukan seperti `.get nama`,
+ * sehingga ikut melewati guard, cooldown, dan format balasan yang sama.
+ */
+function noteHashtagRequest(parsed) {
+  if (SETTINGS.prefix === '#') return null;
 
-  if (!text) return;
+  const name = parseNoteHashtag(parsed.text);
+  if (!name) return null;
+
+  return {
+    ...parsed,
+    text: `${SETTINGS.prefix}get ${name}`,
+    args: ['get', name],
+    rawArgs: name,
+    noteHashtag: name,
+  };
+}
+
+export async function dispatch(parsed, sock) {
+  const { fromMe } = parsed;
+
+  if (!parsed.text) return;
   if (fromMe && !SETTINGS.respondToSelf) return;
   if (SETTINGS.ignoreBots && parsed.isBot && !parsed.fromMe) return;
+
+  const input = noteHashtagRequest(parsed) ?? parsed;
+  const { text } = input;
+
   if (!prefixPattern().test(text)) return;
 
   const withoutPrefix = text.slice(SETTINGS.prefix.length).trim();
@@ -26,12 +50,12 @@ export async function dispatch(parsed, sock) {
   const command = commandRegistry.get(commandName.toLowerCase());
   if (!command) return;
 
-  if (parsed.isGroup && !command.bypassMute) {
-    const group = await groupModel.find(parsed.jid);
+  if (input.isGroup && !command.bypassMute) {
+    const group = await groupModel.find(input.jid);
     if (group?.mute) return;
   }
 
-  const ctx = buildContext(parsed, sock);
+  const ctx = buildContext(input, sock);
 
   ctx.applyCooldown = () => applyCooldown(ctx, command);
   ctx.clearCooldown = () => clearCooldown(ctx, command);

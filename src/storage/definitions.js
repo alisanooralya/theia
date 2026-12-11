@@ -22,6 +22,7 @@ const STATIC_SCHEMA = [
     antitoxic   INTEGER NOT NULL DEFAULT 0,
     greeting    INTEGER NOT NULL DEFAULT 1,
     openclose   INTEGER NOT NULL DEFAULT 0,
+    notes_read  INTEGER NOT NULL DEFAULT 1,
     created_at  INTEGER NOT NULL DEFAULT (EXTRACT(epoch FROM NOW())::BIGINT),
     updated_at  INTEGER NOT NULL DEFAULT (EXTRACT(epoch FROM NOW())::BIGINT)
   )
@@ -246,6 +247,7 @@ const STATIC_SCHEMA = [
   `CREATE INDEX IF NOT EXISTS idx_market_news_type_tick ON market_news(type, start_tick DESC)`,
 
   `ALTER TABLE groups ADD COLUMN IF NOT EXISTS news INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE groups ADD COLUMN IF NOT EXISTS notes_read INTEGER NOT NULL DEFAULT 1`,
 
   `
   CREATE TABLE IF NOT EXISTS farm_plots (
@@ -403,6 +405,36 @@ const STATIC_SCHEMA = [
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_crime_bounties_active_owner ON crime_bounties(owner_id) WHERE status = 'active'`,
   `CREATE INDEX IF NOT EXISTS idx_crime_bounties_status_expires ON crime_bounties(status, expires_at)`,
   `CREATE INDEX IF NOT EXISTS idx_crime_bounties_active_coin ON crime_bounties(bounty_coin DESC) WHERE status = 'active'`,
+
+  `
+  CREATE TABLE IF NOT EXISTS notes (
+    id             BIGSERIAL PRIMARY KEY,
+    scope          TEXT    NOT NULL CHECK (scope IN ('group', 'personal')),
+    owner_jid      TEXT    NOT NULL CHECK (owner_jid <> ''),
+    name           TEXT    NOT NULL CHECK (name <> ''),
+    content        TEXT    NOT NULL DEFAULT '',
+    media_kind     TEXT    CHECK (media_kind IN ('image', 'video', 'audio', 'document', 'sticker')),
+    media_mimetype TEXT    NOT NULL DEFAULT '',
+    media_filename TEXT    NOT NULL DEFAULT '',
+    media_metadata TEXT    NOT NULL DEFAULT '{}',
+    media_size     BIGINT  NOT NULL DEFAULT 0 CHECK (media_size >= 0),
+    created_by     TEXT    NOT NULL DEFAULT '',
+    created_at     BIGINT  NOT NULL DEFAULT (EXTRACT(epoch FROM NOW())::BIGINT),
+    updated_at     BIGINT  NOT NULL DEFAULT (EXTRACT(epoch FROM NOW())::BIGINT),
+    CONSTRAINT notes_scope_owner_name_key UNIQUE (scope, owner_jid, name)
+  )
+  `,
+
+  `
+  CREATE TABLE IF NOT EXISTS note_media (
+    note_id     BIGINT PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
+    data        BYTEA  NOT NULL,
+    created_at  BIGINT NOT NULL DEFAULT (EXTRACT(epoch FROM NOW())::BIGINT)
+  )
+  `,
+
+  `CREATE INDEX IF NOT EXISTS idx_notes_scope_owner_updated ON notes(scope, owner_jid, updated_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_notes_search_fts ON notes USING GIN (to_tsvector('simple', coalesce(name, '') || ' ' || coalesce(content, '')))`,
 ];
 
 export async function createSchema() {

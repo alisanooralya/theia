@@ -9,6 +9,7 @@ const ALLOWED_FIELDS = [
   'greeting',
   'openclose',
   'news',
+  'notes_read',
 ];
 
 class GroupModel {
