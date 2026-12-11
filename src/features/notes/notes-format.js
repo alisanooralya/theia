@@ -1,5 +1,6 @@
 import { truncate } from '#helpers/formatter.js';
 import { normalizeJid } from '#helpers/identifier.js';
+import SETTINGS from '#environment/settings.js';
 import { NOTE_SCOPE } from './config/notes-config.js';
 
 const MEDIA_ICONS = {
@@ -40,6 +41,14 @@ export function formatNoteLine(note) {
   return `• \`${note.name}\` ${icon}${preview ? ` — ${preview}` : ''}`;
 }
 
+export function formatNoteNameLine(note) {
+  return `• \`${note.name}\``;
+}
+
+function noteFooter() {
+  return `💡 Buka catatan: \`${SETTINGS.prefix}get <nama>\` atau kirim \`#<nama>\``;
+}
+
 export function formatNotesList({
   ctx,
   scope,
@@ -61,11 +70,13 @@ export function formatNotesList({
     return `${heading}\n📍 ${label}\n\n${empty}`;
   }
 
-  const lines = notes.map(formatNoteLine);
+  const lines = notes.map(keyword ? formatNoteLine : formatNoteNameLine);
   const hidden = total - notes.length;
   if (hidden > 0) {
     lines.push(`… dan ${hidden} catatan lainnya.`);
   }
 
-  return [heading, `📍 ${label}`, '', ...lines].join('\n');
+  const footer = keyword ? [] : ['', noteFooter()];
+
+  return [heading, `📍 ${label}`, '', ...lines, ...footer].join('\n');
 }
