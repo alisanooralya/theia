@@ -1,7 +1,10 @@
-import { resolve } from 'path';
+import { dirname, resolve } from 'path';
+import { fileURLToPath } from 'url';
 import config from './config.js';
 
-const root = process.cwd();
+// Path session/database harus stabil walaupun bot dijalankan dari cwd lain
+// (mis. panel/PM2 mengganti working directory saat restart).
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 const SETTINGS = Object.freeze({
   botName: config.botName,

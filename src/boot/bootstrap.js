@@ -3,10 +3,24 @@ import { orchestrator } from '#extensions/lifecycle/orchestrator.js';
 import { initializeDatabase } from '#storage/initializer.js';
 import { loadCommands, loadExtensions } from '#commands/loader.js';
 import { createClient } from '#network/client.js';
+import { acquireInstanceLock } from '#helpers/instance-lock.js';
 import { setSocket } from '#helpers/shutdown.js';
 import { logger } from '#helpers/logger.js';
 
 export async function bootstrap() {
+  try {
+    const locked = await acquireInstanceLock();
+    if (!locked) {
+      logger.fatal(
+        'Bot lain sedang memakai sesi ini. Hentikan instance lama sebelum menjalankan yang baru.'
+      );
+      process.exit(1);
+    }
+  } catch (err) {
+    logger.fatal({ err }, '[Boot] Failed to acquire instance lock');
+    process.exit(1);
+  }
+
   try {
     await initializeDatabase();
     logger.info('[Boot] Database ready');

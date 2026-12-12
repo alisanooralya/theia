@@ -1,5 +1,8 @@
 import { useMultiFileAuthState } from 'baileys';
-import { mkdir, rm } from 'fs/promises';
+import { existsSync } from 'fs';
+import { cp, mkdir, rm } from 'fs/promises';
+import { resolve } from 'path';
+import config from '#environment/config.js';
 import SETTINGS from '#environment/settings.js';
 import { logger } from '#helpers/logger.js';
 
@@ -7,6 +10,21 @@ export async function useAuthState(sessionPath) {
   if (SETTINGS.authBackend === 'sqlite') {
     const { useSQLiteAuthState } = await import('./sqlite-store.js');
     return useSQLiteAuthState(SETTINGS.sessionId);
+  }
+
+  // Salin sekali dari path lama yang mengikuti cwd agar sesi tidak hilang
+  // setelah update yang membuat path menjadi stabil.
+  const legacyPath = resolve(process.cwd(), config.sessionPath ?? './sessions');
+  if (
+    legacyPath !== sessionPath &&
+    !existsSync(sessionPath) &&
+    existsSync(legacyPath)
+  ) {
+    await cp(legacyPath, sessionPath, { recursive: true });
+    logger.info(
+      { from: legacyPath, to: sessionPath },
+      'Auth: migrated legacy file session'
+    );
   }
 
   await mkdir(sessionPath, { recursive: true });

@@ -7,9 +7,13 @@ import SETTINGS from '#environment/settings.js';
 
 function guard(label, fn) {
   return (...args) => {
-    Promise.resolve(fn(...args)).catch((err) => {
+    try {
+      Promise.resolve(fn(...args)).catch((err) => {
+        logger.error({ err }, `${label} handler failed`);
+      });
+    } catch (err) {
       logger.error({ err }, `${label} handler failed`);
-    });
+    }
   };
 }
 
@@ -21,7 +25,7 @@ export function registerEvents(sock, createClient) {
     )
   );
 
-  sock.ev.on('creds.update', sock._saveCreds);
+  sock.ev.on('creds.update', guard('Creds update', sock._saveCreds));
 
   sock.ev.on('lid-mapping.update', (payload) => {
     try {

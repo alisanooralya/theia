@@ -12,6 +12,7 @@ import {
 
 const RESTART_DELAY = 1_500;
 const SESSION_RESET_DELAY = 2_000;
+const REPLACED_RETRY_DELAY = 30_000;
 
 let retries = 0;
 let reconnectTimer = null;
@@ -159,16 +160,23 @@ async function handleConnectionUpdate(update, restart, sock) {
       return invalidateSession(sock, 'logged out');
 
     case DisconnectReason.forbidden:
-      return invalidateSession(sock, 'forbidden (403)');
+      // 403 tidak selalu berarti sesi mati; bisa rate-limit / gangguan
+      // sementara. Hapus sesi hanya membuat bot minta pairing ulang.
+      logger.warn(
+        'Forbidden (403) — keeping the session and retrying with backoff'
+      );
+      return reconnect(restart, sock, statusCode);
 
     case DisconnectReason.multideviceMismatch:
       return invalidateSession(sock, 'multi-device mismatch');
 
     case DisconnectReason.connectionReplaced:
+      // Jangan langsung reconnect: instance lain mungkin masih memegang
+      // sesi. Beri jeda agar tidak terjadi perang takeover yang berakhir logout.
       logger.warn(
-        'Connection replaced by another session — reconnecting, session kept'
+        'Connection replaced by another session — waiting before retrying, session kept'
       );
-      return reconnect(restart, sock, statusCode);
+      return scheduleRestart(restart, sock, REPLACED_RETRY_DELAY);
 
     case DisconnectReason.restartRequired:
       logger.info('Restart required, reconnecting');
