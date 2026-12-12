@@ -6,6 +6,7 @@ import { groupModel } from '#storage/models/index.js';
 import { logger } from '#helpers/logger.js';
 import { CommandError } from '#helpers/command-error.js';
 import { parseNoteHashtag } from '#features/notes/notes-utils.js';
+import { respondToFilters } from '#features/filters/filter-service.js';
 import SETTINGS from '#environment/settings.js';
 
 const prefixPattern = () => new RegExp(`^[${escapeRegex(SETTINGS.prefix)}]`);
@@ -36,10 +37,14 @@ export async function dispatch(parsed, sock) {
   if (fromMe && !SETTINGS.respondToSelf) return;
   if (SETTINGS.ignoreBots && parsed.isBot && !parsed.fromMe) return;
 
-  const input = noteHashtagRequest(parsed) ?? parsed;
+  const hashtag = noteHashtagRequest(parsed);
+  const input = hashtag ?? parsed;
   const { text } = input;
 
-  if (!prefixPattern().test(text)) return;
+  if (!prefixPattern().test(text)) {
+    if (!hashtag) await respondToFilters(parsed, sock);
+    return;
+  }
 
   const withoutPrefix = text.slice(SETTINGS.prefix.length).trim();
   if (!withoutPrefix) return;

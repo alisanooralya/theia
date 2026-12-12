@@ -10,6 +10,7 @@ const CAT_ICONS = {
   rpg: '🎮',
   utility: '🔧',
   notes: '📝',
+  filters: '🧾',
 };
 
 export default {
@@ -24,7 +25,7 @@ export default {
     const categories = commandRegistry.getCategories();
     const visible = isAll
       ? categories
-      : ['economy', 'rpg', 'utility', 'notes'].filter((cat) =>
+      : ['economy', 'rpg', 'utility', 'notes', 'filters'].filter((cat) =>
           categories.includes(cat)
         );
     const prefix = SETTINGS.prefix;

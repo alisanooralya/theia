@@ -435,6 +435,21 @@ const STATIC_SCHEMA = [
 
   `CREATE INDEX IF NOT EXISTS idx_notes_scope_owner_updated ON notes(scope, owner_jid, updated_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_notes_search_fts ON notes USING GIN (to_tsvector('simple', coalesce(name, '') || ' ' || coalesce(content, '')))`,
+
+  `
+  CREATE TABLE IF NOT EXISTS group_filters (
+    id          BIGSERIAL PRIMARY KEY,
+    group_jid   TEXT    NOT NULL CHECK (group_jid <> ''),
+    keyword     TEXT    NOT NULL CHECK (keyword <> '' AND char_length(keyword) <= 100),
+    response    TEXT    NOT NULL CHECK (response <> ''),
+    created_by  TEXT    NOT NULL DEFAULT '',
+    created_at  BIGINT  NOT NULL DEFAULT (EXTRACT(epoch FROM NOW())::BIGINT),
+    updated_at  BIGINT  NOT NULL DEFAULT (EXTRACT(epoch FROM NOW())::BIGINT),
+    CONSTRAINT group_filters_group_keyword_key UNIQUE (group_jid, keyword)
+  )
+  `,
+
+  `CREATE INDEX IF NOT EXISTS idx_group_filters_group ON group_filters(group_jid)`,
 ];
 
 export async function createSchema() {

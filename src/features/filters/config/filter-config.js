@@ -1,0 +1,3 @@
+export const FILTER_KEYWORD_MAX_LENGTH = 100;
+export const FILTER_RESPONSE_MAX_LENGTH = 4_000;
+export const FILTER_LIST_LIMIT = 100;

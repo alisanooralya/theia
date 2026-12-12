@@ -24,3 +24,10 @@ export const processedMsgCache = new NodeCache({
   useClones: false,
   maxKeys: 10000,
 });
+
+export const filterCache = new NodeCache({
+  stdTTL: GROUPS_TTL,
+  checkperiod: 30,
+  useClones: false,
+  maxKeys: 500,
+});
