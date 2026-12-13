@@ -3,7 +3,7 @@ import { CommandError } from '#helpers/command-error.js';
 import { logger } from '#helpers/logger.js';
 import { normalizeJid } from '#helpers/identifier.js';
 import { isGroupAdmin } from '#helpers/admin-check.js';
-import { groupModel, userModel } from '#storage/models/index.js';
+import { userModel } from '#storage/models/index.js';
 import { FILTER_RESPONSE_MAX_LENGTH } from './config/filter-config.js';
 import { filterModel } from './models/filter.model.js';
 import {
@@ -92,9 +92,8 @@ export async function respondToFilters(parsed, sock) {
   try {
     if (await userModel.isBanned(parsed.sender)) return false;
 
-    const group = await groupModel.find(parsed.jid);
-    if (group?.mute) return false;
-
+    // Filter trigger sengaja tidak mengikuti mute grup: balasan filter
+    // adalah materi referensi, sama seperti catatan yang juga menembus mute.
     const filters = await filterModel.list(parsed.jid);
     const match = findMatchingFilter(filters, text);
     if (!match) return false;
