@@ -1,5 +1,4 @@
 import SETTINGS from '#environment/settings.js';
-import { truncate } from '#helpers/formatter.js';
 import { formatFilterList } from '#features/filters/filter-format.js';
 import {
   addFilter,
@@ -27,18 +26,13 @@ export default {
       ctx.fail(
         [
           `Usage: \`${SETTINGS.prefix}filter <kata> <balasan>\``,
-          `Atau reply pesan: \`${SETTINGS.prefix}filter <kata>\``,
+          `Reply pesan/media (stiker, gambar, video, audio, dokumen): \`${SETTINGS.prefix}filter <kata>\``,
           `Lihat daftar: \`${SETTINGS.prefix}filters\``,
         ].join('\n')
       );
     }
 
     const filter = await addFilter(ctx, rawKeyword, response);
-    await ctx.reply(
-      `✅ Filter \`${filter.keyword}\` disimpan → ${truncate(
-        String(filter.response).replace(/\s+/g, ' ').trim(),
-        80
-      )}`
-    );
+    await ctx.reply(`✅ Filter \`${filter.keyword}\` disimpan`);
   },
 };

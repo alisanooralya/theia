@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildFilterMatcher,
+  filterMediaOptions,
   findMatchingFilter,
+  mediaKindFromType,
   normalizeFilterKeyword,
 } from '#features/filters/filter-utils.js';
 
@@ -55,4 +57,43 @@ test('findMatchingFilter aman untuk keyword dengan karakter regex', () => {
     'harga (promo)'
   );
   assert.equal(findMatchingFilter(filters, 'harga promo'), null);
+});
+
+test('mediaKindFromType memetakan tipe media WhatsApp yang didukung', () => {
+  assert.equal(mediaKindFromType('imageMessage'), 'image');
+  assert.equal(mediaKindFromType('videoMessage'), 'video');
+  assert.equal(mediaKindFromType('ptvMessage'), 'video');
+  assert.equal(mediaKindFromType('audioMessage'), 'audio');
+  assert.equal(mediaKindFromType('documentMessage'), 'document');
+  assert.equal(mediaKindFromType('stickerMessage'), 'sticker');
+  assert.equal(mediaKindFromType('conversation'), null);
+  assert.equal(mediaKindFromType(undefined), null);
+});
+
+test('filterMediaOptions menyusun opsi kirim sesuai jenis media', () => {
+  assert.deepEqual(
+    filterMediaOptions({
+      media_kind: 'document',
+      media_mimetype: 'application/pdf',
+      media_filename: 'promo.pdf',
+    }),
+    { mimetype: 'application/pdf', fileName: 'promo.pdf' }
+  );
+  assert.deepEqual(
+    filterMediaOptions({
+      media_kind: 'audio',
+      media_mimetype: 'audio/ogg',
+      media_metadata: { ptt: true, seconds: 7 },
+    }),
+    { mimetype: 'audio/ogg', ptt: true, seconds: 7 }
+  );
+  assert.deepEqual(
+    filterMediaOptions({
+      media_kind: 'sticker',
+      media_mimetype: 'image/webp',
+      media_metadata: { isAnimated: true },
+    }),
+    { mimetype: 'image/webp', isAnimated: true }
+  );
+  assert.deepEqual(filterMediaOptions({ media_kind: null }), {});
 });

@@ -1,5 +1,8 @@
 import { CommandError } from '#helpers/command-error.js';
-import { FILTER_KEYWORD_MAX_LENGTH } from './config/filter-config.js';
+import {
+  FILTER_KEYWORD_MAX_LENGTH,
+  FILTER_MEDIA_KIND_BY_TYPE,
+} from './config/filter-config.js';
 
 export function normalizeFilterKeyword(raw) {
   const keyword = String(raw ?? '')
@@ -49,4 +52,35 @@ export function findMatchingFilter(filters, text) {
   }
 
   return best;
+}
+
+export function mediaKindFromType(type) {
+  return FILTER_MEDIA_KIND_BY_TYPE[type] ?? null;
+}
+
+/**
+ * Opsi pengiriman media yang disimpan pada filter, mengikuti pola notes.
+ */
+export function filterMediaOptions(filter) {
+  const options = {};
+  const kind = filter?.media_kind;
+  if (!kind) return options;
+
+  if (filter?.media_mimetype) options.mimetype = filter.media_mimetype;
+  if (kind === 'document' && filter?.media_filename) {
+    options.fileName = filter.media_filename;
+  }
+  if (kind === 'audio' && filter?.media_metadata?.ptt) {
+    options.ptt = true;
+  }
+  if (
+    (kind === 'audio' || kind === 'video') &&
+    filter?.media_metadata?.seconds
+  ) {
+    options.seconds = filter.media_metadata.seconds;
+  }
+  if (kind === 'sticker' && filter?.media_metadata?.isAnimated) {
+    options.isAnimated = true;
+  }
+  return options;
 }

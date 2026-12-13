@@ -438,18 +438,42 @@ const STATIC_SCHEMA = [
 
   `
   CREATE TABLE IF NOT EXISTS group_filters (
-    id          BIGSERIAL PRIMARY KEY,
-    group_jid   TEXT    NOT NULL CHECK (group_jid <> ''),
-    keyword     TEXT    NOT NULL CHECK (keyword <> '' AND char_length(keyword) <= 100),
-    response    TEXT    NOT NULL CHECK (response <> ''),
-    created_by  TEXT    NOT NULL DEFAULT '',
-    created_at  BIGINT  NOT NULL DEFAULT (EXTRACT(epoch FROM NOW())::BIGINT),
-    updated_at  BIGINT  NOT NULL DEFAULT (EXTRACT(epoch FROM NOW())::BIGINT),
-    CONSTRAINT group_filters_group_keyword_key UNIQUE (group_jid, keyword)
+    id              BIGSERIAL PRIMARY KEY,
+    group_jid       TEXT    NOT NULL CHECK (group_jid <> ''),
+    keyword         TEXT    NOT NULL CHECK (keyword <> '' AND char_length(keyword) <= 100),
+    response        TEXT    NOT NULL DEFAULT '',
+    media_kind      TEXT    CHECK (media_kind IN ('image', 'video', 'audio', 'document', 'sticker')),
+    media_mimetype  TEXT    NOT NULL DEFAULT '',
+    media_filename  TEXT    NOT NULL DEFAULT '',
+    media_metadata  TEXT    NOT NULL DEFAULT '{}',
+    media_size      BIGINT  NOT NULL DEFAULT 0 CHECK (media_size >= 0),
+    created_by      TEXT    NOT NULL DEFAULT '',
+    created_at      BIGINT  NOT NULL DEFAULT (EXTRACT(epoch FROM NOW())::BIGINT),
+    updated_at      BIGINT  NOT NULL DEFAULT (EXTRACT(epoch FROM NOW())::BIGINT),
+    CONSTRAINT group_filters_group_keyword_key UNIQUE (group_jid, keyword),
+    CONSTRAINT group_filters_response_check CHECK (response <> '' OR media_kind IS NOT NULL)
   )
   `,
 
   `CREATE INDEX IF NOT EXISTS idx_group_filters_group ON group_filters(group_jid)`,
+
+  `ALTER TABLE group_filters ADD COLUMN IF NOT EXISTS media_kind TEXT`,
+  `ALTER TABLE group_filters ADD COLUMN IF NOT EXISTS media_mimetype TEXT NOT NULL DEFAULT ''`,
+  `ALTER TABLE group_filters ADD COLUMN IF NOT EXISTS media_filename TEXT NOT NULL DEFAULT ''`,
+  `ALTER TABLE group_filters ADD COLUMN IF NOT EXISTS media_metadata TEXT NOT NULL DEFAULT '{}'`,
+  `ALTER TABLE group_filters ADD COLUMN IF NOT EXISTS media_size BIGINT NOT NULL DEFAULT 0`,
+  `ALTER TABLE group_filters DROP CONSTRAINT IF EXISTS group_filters_media_kind_check`,
+  `ALTER TABLE group_filters ADD CONSTRAINT group_filters_media_kind_check CHECK (media_kind IN ('image', 'video', 'audio', 'document', 'sticker'))`,
+  `ALTER TABLE group_filters DROP CONSTRAINT IF EXISTS group_filters_response_check`,
+  `ALTER TABLE group_filters ADD CONSTRAINT group_filters_response_check CHECK (response <> '' OR media_kind IS NOT NULL)`,
+
+  `
+  CREATE TABLE IF NOT EXISTS group_filter_media (
+    filter_id   BIGINT PRIMARY KEY REFERENCES group_filters(id) ON DELETE CASCADE,
+    data        BYTEA  NOT NULL,
+    created_at  BIGINT NOT NULL DEFAULT (EXTRACT(epoch FROM NOW())::BIGINT)
+  )
+  `,
 ];
 
 export async function createSchema() {
