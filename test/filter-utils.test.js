@@ -35,6 +35,15 @@ test('buildFilterMatcher mencocokkan kata utuh dan tidak peka huruf', () => {
   assert.equal(matcher.test('antispam'), false);
 });
 
+test('buildFilterMatcher mendukung frasa multi-kata', () => {
+  const matcher = buildFilterMatcher('silver palace');
+  assert.equal(matcher.test('info silver palace dong'), true);
+  assert.equal(matcher.test('Silver  Palace'), true);
+  assert.equal(matcher.test('silver\npalace'), true);
+  assert.equal(matcher.test('silverpalace'), false);
+  assert.equal(matcher.test('silver istana palace'), false);
+});
+
 test('findMatchingFilter memilih keyword terpanjang yang cocok', () => {
   assert.equal(
     findMatchingFilter(FILTERS, 'info promo mingguan dong').keyword,

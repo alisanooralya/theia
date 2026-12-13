@@ -32,9 +32,10 @@ function escapeRegex(value) {
 /**
  * Cocokkan kata/frasa filter sebagai kata utuh, tidak peka huruf besar kecil.
  * Contoh: filter `spam` cocok dengan "jangan spam!" tapi tidak "spammer".
+ * Spasi pada frasa dianggap satu atau lebih whitespace.
  */
 export function buildFilterMatcher(keyword) {
-  const pattern = escapeRegex(keyword);
+  const pattern = escapeRegex(keyword).replace(/\s+/g, '\\s+');
   return new RegExp(`(?<![\\p{L}\\p{N}_])${pattern}(?![\\p{L}\\p{N}_])`, 'iu');
 }
 

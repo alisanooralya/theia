@@ -9,30 +9,30 @@ export default {
   name: 'filter',
   aliases: ['addfilter', 'setfilter'],
   category: 'filters',
-  description: 'Tambah filter kata dan balasannya',
+  description: 'Tambah filter dari pesan atau media yang di-reply',
   cooldown: 3_000,
   bypassMute: true,
 
   async execute(ctx) {
-    const rawKeyword = ctx.args[0];
-    const response = ctx.args.slice(1).join(' ').trim();
+    const keyword = String(ctx.rawArgs ?? '').trim();
+    const hasSource = Boolean(ctx.quoted) || Boolean(ctx.msg?.isMedia);
 
-    if (rawKeyword?.toLowerCase() === 'list' && !response) {
+    if (keyword.toLowerCase() === 'list' && !hasSource) {
       const filters = await listFilters(ctx);
       return ctx.reply(formatFilterList(filters));
     }
 
-    if (!rawKeyword) {
+    if (!keyword) {
       ctx.fail(
         [
-          `Usage: \`${SETTINGS.prefix}filter <kata> <balasan>\``,
-          `Reply pesan/media (stiker, gambar, video, audio, dokumen): \`${SETTINGS.prefix}filter <kata>\``,
+          `Usage: reply pesan/media lalu kirim \`${SETTINGS.prefix}filter <kata>\``,
+          `Contoh: reply pesan, lalu ketik \`${SETTINGS.prefix}filter silver palace\``,
           `Lihat daftar: \`${SETTINGS.prefix}filters\``,
         ].join('\n')
       );
     }
 
-    const filter = await addFilter(ctx, rawKeyword, response);
+    const filter = await addFilter(ctx, keyword);
     await ctx.reply(`✅ Filter \`${filter.keyword}\` disimpan`);
   },
 };

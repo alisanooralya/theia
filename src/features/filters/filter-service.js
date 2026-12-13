@@ -43,7 +43,7 @@ function normalizeResponse(raw, { allowEmpty = false } = {}) {
   const response = String(raw ?? '').trim();
   if (!response && !allowEmpty) {
     throw new CommandError(
-      'Balasan filter kosong. Tulis balasannya atau reply pesan yang mau disimpan.'
+      'Balasan filter kosong. Reply pesan teks atau media yang mau dijadikan balasan filter.'
     );
   }
   if (response.length > FILTER_RESPONSE_MAX_LENGTH) {
@@ -160,15 +160,22 @@ async function loadMedia(ctx, source) {
   };
 }
 
-export async function addFilter(ctx, rawKeyword, rawResponse = '') {
+export async function addFilter(ctx, rawKeyword) {
   await assertCanManage(ctx);
 
   const keyword = normalizeFilterKeyword(rawKeyword);
   const mediaSource = resolveMediaSource(ctx);
   const media = mediaSource ? await loadMedia(ctx, mediaSource) : null;
 
-  const text = String(rawResponse ?? '').trim() || quotedText(ctx);
-  const response = normalizeResponse(text, { allowEmpty: Boolean(media) });
+  if (!media && !ctx.quoted) {
+    throw new CommandError(
+      'Reply pesan teks atau media yang mau dijadikan balasan filter.'
+    );
+  }
+
+  const response = normalizeResponse(quotedText(ctx), {
+    allowEmpty: Boolean(media),
+  });
 
   const filter = await filterModel.add({
     groupJid: normalizeJid(ctx.jid),
