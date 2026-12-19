@@ -10,10 +10,12 @@ export default {
   bypassMute: true,
 
   async execute(ctx) {
-    const rawKeyword = ctx.args[0];
+    const rawKeyword = String(ctx.rawArgs ?? '').trim();
 
     if (!rawKeyword) {
-      ctx.fail(`Usage: \`${SETTINGS.prefix}stop <kata>\``);
+      ctx.fail(
+        `Usage: \`${SETTINGS.prefix}stop <kata>\` — kata boleh lebih dari satu, mis. \`${SETTINGS.prefix}stop silver palace\`.`
+      );
     }
 
     const keyword = await removeFilter(ctx, rawKeyword);
